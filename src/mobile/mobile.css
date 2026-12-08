@@ -282,7 +282,8 @@ html[data-window="mobile"] #root {
 .m-shell:has(.m-composer textarea:focus) .m-tabs { display: none; }
 [data-window="mobile"] .m-composer textarea { background: none; border: 0; box-shadow: none; border-radius: 0; padding: 9px 0; }
 /* Les réponses de l'assistant se copient (appui long). */
-.m-chat-list .msg { -webkit-user-select: text; user-select: text; }
+/* Copier : toucher ou appui long sur la bulle (bouton « Copier ») plutôt que la sélection d'Android. */
+.m-chat-list .msg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* Retour visuel à l'appui (pas de survol au doigt). */
 [data-window="mobile"] :is(.btn, .chip, .m-suggestion, .m-duration, .m-app, .m-head-btn, .m-chat-model, .m-chat-new, .m-start, .project-card, .provider-card) {
@@ -818,3 +819,17 @@ html[data-window="mobile"] #root {
 [data-window="mobile"] .dictation-full { flex-direction: column; align-items: stretch; padding: 14px; border-radius: 18px; }
 [data-window="mobile"] .dictation-full .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 [data-window="mobile"] .dictation-full .btn { min-height: 46px; justify-content: center; border-radius: 14px; font-size: 15px; }
+
+/* Trombone dans le champ de message, et fichiers prêts à partir juste au-dessus. */
+.m-composer { padding-left: 6px; }
+.m-attach {
+  flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: none; color: var(--muted);
+}
+.m-attach:disabled { opacity: 0.4; }
+.m-pending-files { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 12px 8px; }
+.m-pending-files .file-chip { flex-shrink: 0; min-height: 36px; font-size: 13px; }
+.m-pending-files .file-chip button { width: 28px; height: 28px; }
+/* Champ de message : pas de barre de défilement visible (le trait gris à côté du micro). */
+.m-composer textarea { scrollbar-width: none; }
+.m-composer textarea::-webkit-scrollbar { display: none; }

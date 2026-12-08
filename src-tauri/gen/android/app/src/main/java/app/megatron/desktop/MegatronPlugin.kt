@@ -197,6 +197,59 @@ class MegatronPlugin(private val activity: Activity) : Plugin(activity) {
     startActivityForResult(invoke, intent, "pickTextFileResult")
   }
 
+  /** Sélecteur de fichiers d'Android (plusieurs à la fois) pour les joindre à un message de l'assistant. */
+  @Command
+  fun pickFiles(invoke: Invoke) {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = "*/*"
+      putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+    }
+    startActivityForResult(invoke, intent, "pickFilesResult")
+  }
+
+  @ActivityCallback
+  fun pickFilesResult(invoke: Invoke, result: ActivityResult) {
+    val files = app.tauri.plugin.JSArray()
+    val errors = app.tauri.plugin.JSArray()
+    if (result.resultCode == Activity.RESULT_OK) {
+      val data = result.data
+      val uris = mutableListOf<android.net.Uri>()
+      data?.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
+      if (uris.isEmpty()) data?.data?.let { uris.add(it) }
+      if (uris.size > 10) errors.put("10 fichiers au maximum à la fois : les 10 premiers sont joints.")
+      for (uri in uris.take(10)) {
+        var name = "fichier"
+        var size = -1L
+        activity.contentResolver.query(uri, null, null, null, null)?.use { c ->
+          if (c.moveToFirst()) {
+            val n = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            val sz = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+            if (n >= 0 && !c.isNull(n)) name = c.getString(n)
+            if (sz >= 0 && !c.isNull(sz)) size = c.getLong(sz)
+          }
+        }
+        if (size > 20L * 1024 * 1024) {
+          errors.put("« $name » dépasse 20 Mo.")
+          continue
+        }
+        try {
+          val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException()
+          val f = JSObject()
+          f.put("name", name)
+          f.put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+          files.put(f)
+        } catch (e: Exception) {
+          errors.put("« $name » est illisible.")
+        }
+      }
+    }
+    val res = JSObject()
+    res.put("files", files)
+    res.put("errors", errors)
+    invoke.resolve(res)
+  }
+
   /** Son actuel des rappels avec sonnerie. */
   @Command
   fun ringSound(invoke: Invoke) {

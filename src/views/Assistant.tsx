@@ -588,7 +588,7 @@ function Chat({ settings, onSettings }: Pick<Data, "settings"> & { onSettings: (
   );
 }
 
-function FileIcon({ kind }: { kind: Attachment["kind"] }) {
+export function FileIcon({ kind }: { kind: Attachment["kind"] }) {
   const Icon = kind === "image" ? ImageIcon : kind === "pdf" ? FileText : FileCode;
   return <Icon size={13} className="file-chip-icon" />;
 }

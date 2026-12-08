@@ -172,7 +172,9 @@ pub(crate) fn error_message(text: &str) -> String {
 pub(crate) fn client() -> reqwest::Client {
     let builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(60));
+        // Une longue réponse (ou une demande qui touche beaucoup de tâches et de projets) peut prendre plusieurs
+        // minutes à Claude : 60 s coupait des réponses en cours. On peut toujours annuler avant.
+        .timeout(Duration::from_secs(300));
     // Android : le vérificateur de certificats du système exige une initialisation côté Java ; sans elle,
     // toute connexion HTTPS échoue (l'IA restait sur « Connexion… »). On lui donne la liste d'autorités de Mozilla.
     #[cfg(target_os = "android")]
@@ -187,7 +189,7 @@ pub(crate) fn client() -> reqwest::Client {
 async fn send(req: reqwest::RequestBuilder) -> Result<Value, String> {
     let res = req.send().await.map_err(|e| {
         if e.is_timeout() {
-            "Le fournisseur d'IA ne répond pas (délai dépassé). Réessaie ou choisis un autre modèle.".to_string()
+            "Le fournisseur d'IA n'a pas répondu en 5 minutes. Réessaie, ou découpe ta demande en plus petites étapes.".to_string()
         } else {
             format!("Connexion impossible : {e}")
         }

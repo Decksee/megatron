@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, RotateCcw, Settings2, Square } from "lucide-react";
+import { ArrowUp, Paperclip, RotateCcw, Settings2, Square, X } from "lucide-react";
 import { Bot } from "../components/Bot";
 import { PROVIDERS } from "../ai/providers";
-import { aiConfig, ask, cancelRequest, resetConversation, dictationAutoStop, startTalking, stopTalking, useAi, voiceConfig } from "../ai/session";
-import { AiSetup, Bubble, DictationFull, ListeningBubble, timeSeparator } from "../views/Assistant";
+import { addAttachments, aiConfig, ask, cancelRequest, removePendingFile, resetConversation, dictationAutoStop, startTalking, stopTalking, useAi, voiceConfig } from "../ai/session";
+import { AiSetup, Bubble, DictationFull, FileIcon, ListeningBubble, timeSeparator } from "../views/Assistant";
+import { formatSize, pickPhoneFiles } from "../ai/attachments";
 import type { Data } from "../useData";
 
 const SUGGESTIONS = [
@@ -72,9 +73,19 @@ function Chat({ settings, onSettings }: Pick<Data, "settings"> & { onSettings: (
   }, [text]);
 
   const send = (value = text) => {
-    if (!value.trim() || ai.busy) return;
+    if ((!value.trim() && !ai.pendingFiles.length) || ai.busy) return;
     setText("");
-    void ask(value.trim(), config);
+    void ask(value.trim() || "Regarde ce fichier.", config);
+  };
+
+  /** Trombone : fichiers du téléphone (photos, PDF, Word, Excel, texte), lus puis joints au prochain message. */
+  const attachFiles = async () => {
+    try {
+      const { files, errors } = await pickPhoneFiles();
+      addAttachments(files, errors);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const toggleMic = () => {
@@ -163,6 +174,22 @@ function Chat({ settings, onSettings }: Pick<Data, "settings"> & { onSettings: (
         )}
       </div>
 
+      <AnimatePresence initial={false}>
+        {ai.pendingFiles.length > 0 && (
+          <motion.div className="m-pending-files" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }}>
+            {ai.pendingFiles.map((f, i) => (
+              <span key={`${f.name}-${i}`} className="file-chip">
+                <FileIcon kind={f.kind} />
+                <span className="file-chip-name">{f.name}</span>
+                <span className="muted">{formatSize(f.size)}</span>
+                <button type="button" onClick={() => removePendingFile(i)} aria-label={`Retirer ${f.name}`}>
+                  <X size={14} />
+                </button>
+              </span>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <form
         className="m-composer"
         onSubmit={(e) => {
@@ -170,12 +197,21 @@ function Chat({ settings, onSettings }: Pick<Data, "settings"> & { onSettings: (
           send();
         }}
       >
+        <button
+          type="button"
+          className="m-attach"
+          onClick={attachFiles}
+          disabled={ai.recording || ai.busy || ai.pendingFiles.length >= 10}
+          aria-label="Joindre des fichiers (10 au plus)"
+        >
+          <Paperclip size={20} />
+        </button>
         <textarea
           ref={inputRef}
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={ai.recording ? "Je t'écoute… touche ■ pour envoyer" : "Message"}
+          placeholder={ai.recording ? "Je t'écoute… touche ■ pour envoyer" : ai.pendingFiles.length ? "Que dois-je en faire ?" : "Message"}
           disabled={ai.recording}
           enterKeyHint="send"
           onKeyDown={(e) => {
@@ -190,7 +226,7 @@ function Chat({ settings, onSettings }: Pick<Data, "settings"> & { onSettings: (
             <motion.button key="stop" type="button" className="m-send stop" onClick={cancelRequest} aria-label="Arrêter" {...pop}>
               <Square size={16} fill="currentColor" />
             </motion.button>
-          ) : typing ? (
+          ) : typing || ai.pendingFiles.length > 0 ? (
             <motion.button key="send" type="submit" className="m-send" aria-label="Envoyer" {...pop}>
               <ArrowUp size={22} strokeWidth={2.6} />
             </motion.button>

@@ -93,7 +93,7 @@ Règles :
 
 /** Sur téléphone : pas d'encoche ni de PC à piloter, et pas de fichiers joints. */
 const PHONE_RULES = `
-Important : ici, tu tournes dans l'application Mégatron sur le téléphone Android de l'utilisateur (pas sur son PC). Tu ne peux ni ouvrir d'applis ou de dossiers, ni contrôler la musique ou le PC, ni recevoir de fichiers ; tu peux ouvrir un site ou lancer une recherche. Réponds court : l'écran est petit.`;
+Important : ici, tu tournes dans l'application Mégatron sur le téléphone Android de l'utilisateur (pas sur son PC). Tu ne peux ni ouvrir d'applis ou de dossiers, ni contrôler la musique ou le PC ; tu peux ouvrir un site ou lancer une recherche. L'utilisateur peut te joindre jusqu'à 10 fichiers avec le trombone à côté du champ de message : s'il veut t'en envoyer un, dis-lui de toucher le trombone. Réponds court : l'écran est petit.`;
 
 /** Outils sans objet sur téléphone (ils pilotent Windows ou attendent un fichier). */
 const DESKTOP_ONLY = ["capture_ecran", "ouvrir_app", "ouvrir_dossier", "controle_media", "verrouiller_pc", "demander_fichier"];
@@ -287,6 +287,15 @@ export async function addFiles(paths: string[]) {
   set({ dragging: false });
   if (!paths.length) return;
   const { files, errors } = await readPaths(paths);
+  attach(files, errors);
+}
+
+/** Fichiers déjà lus (téléphone) : prêts à partir avec le prochain message. */
+export function addAttachments(files: Attachment[], errors: string[] = []) {
+  attach(files, errors);
+}
+
+function attach(files: Attachment[], errors: string[]) {
   for (const e of errors) push("error", e);
   if (!files.length) return;
   set({ pendingFiles: [...state.pendingFiles, ...files].slice(-10), awaitingFile: false });

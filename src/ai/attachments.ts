@@ -52,6 +52,22 @@ export async function pickPaths(): Promise<string[]> {
   return Array.isArray(picked) ? picked : [picked];
 }
 
+/** Téléphone : sélecteur de fichiers d'Android, puis même lecture que sur PC (images, PDF, Word, Excel, texte). */
+export async function pickPhoneFiles() {
+  const { native } = await import("../mobile/native");
+  const picked = await native<{ files: { name: string; data: string }[]; errors: string[] }>("pickFiles");
+  const files: Attachment[] = [];
+  const errors = [...picked.errors];
+  for (const f of picked.files) {
+    try {
+      files.push(await invoke<Attachment>("parse_attachment", { name: f.name, dataBase64: f.data }));
+    } catch (e) {
+      errors.push(String((e as Error)?.message ?? e));
+    }
+  }
+  return { files, errors };
+}
+
 /** Texte des fichiers convertis, à glisser dans le message (tous les fournisseurs savent le lire). */
 export function textBlocks(files: Attachment[]) {
   return files
