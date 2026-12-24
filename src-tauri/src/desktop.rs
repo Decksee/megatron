@@ -98,6 +98,57 @@ fn is_misplaced(win: &WebviewWindow, m: &Monitor) -> bool {
     (pos.x - x).abs() > 4 || (pos.y - m.position().y).abs() > 4 || (size.width as i32 - expected).abs() > 4
 }
 
+/// Retire pour de bon la barre de titre Windows de l'encoche. `decorations(false)` la masque seulement :
+/// la fenêtre garde ses styles « titre, réduire, agrandir, fermer », et si Windows cesse de la masquer
+/// (pilote graphique ou composition du bureau relancés…), un vieux cadre bleu-gris apparaît autour de l'encoche.
+/// Les styles étant remis à chaque changement (survol, affichage), on les filtre au passage.
+/// À appeler depuis le fil principal, celui de la fenêtre.
+fn remove_native_frame(win: &WebviewWindow) {
+    use windows_sys::Win32::UI::Shell::SetWindowSubclass;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_NOZORDER,
+    };
+    let Ok(hwnd) = win.hwnd() else { return };
+    let hwnd = hwnd.0 as windows_sys::Win32::Foundation::HWND;
+    unsafe {
+        if SetWindowSubclass(hwnd, Some(frameless_proc), 1, 0) == 0 {
+            eprintln!("Cadre Windows de l'encoche non retiré");
+            return;
+        }
+        SetWindowLongW(hwnd, GWL_STYLE, GetWindowLongW(hwnd, GWL_STYLE));
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, 0, 0, flags);
+    }
+}
+
+unsafe extern "system" fn frameless_proc(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows_sys::Win32::Foundation::WPARAM,
+    lparam: windows_sys::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows_sys::Win32::Foundation::LRESULT {
+    use windows_sys::Win32::UI::Shell::DefSubclassProc;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, STYLESTRUCT, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_MAXIMIZEBOX,
+        WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    };
+    match msg {
+        WM_STYLECHANGING if wparam as i32 == GWL_STYLE => {
+            let style = &mut *(lparam as *mut STYLESTRUCT);
+            style.styleNew &= !(WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+            style.styleNew |= WS_POPUP;
+            DefSubclassProc(hwnd, msg, wparam, lparam)
+        }
+        // Rien à dessiner autour de l'encoche ; -1 : changer d'état actif sans redessiner le cadre.
+        WM_NCPAINT => 0,
+        WM_NCACTIVATE => DefSubclassProc(hwnd, msg, wparam, -1),
+        _ => DefSubclassProc(hwnd, msg, wparam, lparam),
+    }
+}
+
 /// Une encoche par écran : crée celles qui manquent, replace celles qui ont bougé, ferme celles des écrans débranchés.
 pub(crate) fn sync_notch_windows(app: &AppHandle) {
     let monitors = app.available_monitors().unwrap_or_default();
@@ -135,6 +186,7 @@ pub(crate) fn sync_notch_windows(app: &AppHandle) {
             .build();
         match built {
             Ok(win) => {
+                remove_native_frame(&win);
                 place_on_monitor(&win, monitor);
                 let _ = win.set_ignore_cursor_events(true);
                 let _ = win.show();
